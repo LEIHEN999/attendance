@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课时管理系统 Pro+</title>
+
+<style>
+body{
+  margin:0;
+  font-family:-apple-system,BlinkMacSystemFont;
+  background:linear-gradient(135deg,#edf4ff,#f9fcff);
+  padding:15px;
+}
+
+.glass{
+  background:rgba(255,255,255,0.6);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border-radius:20px;
+  padding:18px;
+  margin-bottom:15px;
+  box-shadow:0 8px 25px rgba(0,0,0,0.08);
+}
+
+h2{margin-top:0;}
+
+input,select{
+  width:100%;
+  padding:10px;
+  border-radius:12px;
+  border:1px solid #ddd;
+  margin:6px 0;
+  box-sizing:border-box;
+}
+
+button{
+  padding:8px 12px;
+  border-radius:12px;
+  border:none;
+  background:#6c8cff;
+  color:white;
+  margin:5px 5px 5px 0;
+}
+
+button.danger{background:#ff6b6b;}
+button.success{background:#34c759;}
+
+.student{
+  background:rgba(255,255,255,0.8);
+  border-radius:15px;
+  padding:12px;
+  margin-bottom:12px;
+  position:relative;
+}
+
+.alert{
+  position:absolute;
+  right:10px;
+  top:10px;
+  background:red;
+  color:white;
+  padding:4px 8px;
+  border-radius:10px;
+  font-size:12px;
+}
+
+.date-list{
+  display:none;
+  margin-top:8px;
+  font-size:13px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="glass">
+  <h2>搜索学生</h2>
+  <input id="searchInput" placeholder="输入姓名">
+  <button onclick="render()">搜索</button>
+</div>
+
+<div class="glass">
+  <h2>分类管理</h2>
+  <input id="newCategory" placeholder="创建新分类">
+  <button onclick="addCategory()">添加分类</button>
+  <select id="categorySelect" onchange="render()"></select>
+  <button class="danger" onclick="deleteCategory()">删除分类</button>
+</div>
+
+<div class="glass">
+  <h2>添加学生</h2>
+  <input id="studentName" placeholder="学生姓名">
+  <button onclick="addStudent()">添加学生</button>
+</div>
+
+<div class="glass">
+  <h2>数据管理</h2>
+  <button onclick="exportCSV()">导出Excel</button>
+  <input type="file" id="importFile" accept=".csv">
+  <button onclick="importCSV()">导入Excel</button>
+</div>
+
+<div class="glass">
+  <h2>学生列表</h2>
+  <div id="studentList"></div>
+</div>
+
+<script>
+let data=JSON.parse(localStorage.getItem("attendanceData")||"{}");
+
+function save(){
+  localStorage.setItem("attendanceData",JSON.stringify(data));
+}
+
+function addCategory(){
+  let name=newCategory.value.trim();
+  if(!name) return;
+  if(!data[name]) data[name]={};
+  newCategory.value="";
+  save();
+  renderCategories();
+}
+
+function deleteCategory(){
+  let cat=categorySelect.value;
+  if(confirm("确定删除分类？")){
+    delete data[cat];
+    save();
+    renderCategories();
+    render();
+  }
+}
+
+function renderCategories(){
+  categorySelect.innerHTML="";
+  Object.keys(data).forEach(cat=>{
+    let op=document.createElement("option");
+    op.value=cat;
+    op.textContent=cat;
+    categorySelect.appendChild(op);
+  });
+}
+
+function addStudent(){
+  let cat=categorySelect.value;
+  let name=studentName.value.trim();
+  if(!cat||!name) return;
+  if(!data[cat][name]){
+    data[cat][name]={dates:[],unpaid:0};
+  }
+  studentName.value="";
+  save();
+  render();
+}
+
+function deleteStudent(cat,name){
+  if(confirm("确定删除学生？")){
+    delete data[cat][name];
+    save();
+    render();
+  }
+}
+
+function addLesson(cat,name,dateInput){
+  let date=dateInput.value;
+  if(!date) date=new Date().toISOString().split("T")[0];
+  data[cat][name].dates.push(date);
+  data[cat][name].unpaid++;
+  dateInput.value="";
+  save();
+  render();
+}
+
+function markPaid(cat,name){
+  data[cat][name].unpaid=0;
+  save();
+  render();
+}
+
+function toggle(id){
+  let el=document.getElementById(id);
+  el.style.display=el.style.display==="block"?"none":"block";
+}
+
+function render(){
+  let cat=categorySelect.value;
+  let keyword=searchInput.value.trim();
+  studentList.innerHTML="";
+  if(!cat||!data[cat]) return;
+
+  Object.keys(data[cat]).forEach(name=>{
+    if(keyword && !name.includes(keyword)) return;
+
+    let stu=data[cat][name];
+    let div=document.createElement("div");
+    div.className="student";
+
+    let alert="";
+    if(stu.unpaid>=10){
+      alert='<div class="alert">⚠ 满10节请收费</div>';
+    }
+
+    div.innerHTML=`
+      ${alert}
+      <b>${name}</b><br>
+      总课次：${stu.dates.length} ｜ 未收费：${stu.unpaid}<br>
+      <input type="date" id="date_${name}">
+      <button onclick="addLesson('${cat}','${name}',document.getElementById('date_${name}'))">添加上课</button>
+      <button class="success" onclick="markPaid('${cat}','${name}')">已收费</button>
+      <button class="danger" onclick="deleteStudent('${cat}','${name}')">删除</button>
+      <div onclick="toggle('d_${name}')">查看日期 ▼</div>
+      <div id="d_${name}" class="date-list">
+        ${stu.dates.join("<br>")}
+      </div>
+    `;
+    studentList.appendChild(div);
+  });
+}
+
+/* 导出 */
+function exportCSV(){
+  let rows=["分类,姓名,日期"];
+  for(let cat in data){
+    for(let name in data[cat]){
+      data[cat][name].dates.forEach(d=>{
+        rows.push(`${cat},${name},${d}`);
+      });
+    }
+  }
+  let csv="\uFEFF"+rows.join("\n");
+  let blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+  let link=document.createElement("a");
+  link.href=URL.createObjectURL(blob);
+  link.download="课时数据.csv";
+  link.click();
+}
+
+/* 导入 */
+function importCSV(){
+  let file=document.getElementById("importFile").files[0];
+  if(!file) return;
+  let reader=new FileReader();
+  reader.onload=function(e){
+    let lines=e.target.result.split("\n");
+    data={};
+    lines.slice(1).forEach(line=>{
+      let [cat,name,date]=line.split(",");
+      if(!cat||!name||!date) return;
+      if(!data[cat]) data[cat]={};
+      if(!data[cat][name]) data[cat][name]={dates:[],unpaid:0};
+      data[cat][name].dates.push(date.trim());
+    });
+    save();
+    renderCategories();
+    render();
+    alert("导入完成");
+  };
+  reader.readAsText(file);
+}
+
+renderCategories();
+render();
+</script>
+
+</body>
+</html>
